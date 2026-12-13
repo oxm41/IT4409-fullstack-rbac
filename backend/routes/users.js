@@ -84,6 +84,9 @@ router.post("/", requirePermission("users:create"), async (req, res) => {
     roles = await Role.find({ _id: { $in: roleIds } });
     if (roles.length !== roleIds.length) return fail(res, 400, "ROLE_NOT_FOUND", "Có role không tồn tại trong roleIds.");
     // TODO: dùng missingPermissions(...) -> 403 PRIVILEGE_ESCALATION
+    const missing = missingPermissions(roles.flatMap((r) => r.permissions), req.permissions);
+    if (missing.length)
+      return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gán vai trò vì bạn không có quyền: ${missing.join(", ")}.`);
   } else {
     roles = await Role.find({ code: "member" }); // mặc định
   }
@@ -119,7 +122,7 @@ router.patch("/:userId", requirePermission("users:update"), loadUser, async (req
 
   // 2. status chỉ nhận active | locked
   if ("status" in body && !["active", "locked"].includes(body.status))
-    return fail(res, 400, "STATUS_INVALID", "Status khÔng hợp lệ, chỉ nhận active hoặc locked.", [detail("status", "INVALID_VALUE", "Status chỉ nhận active hoặc locked.")]);
+    return fail(res, 400, "VALIDATION_ERROR", "Status không hợp lệ, chỉ nhận active hoặc locked.", [detail("status", "INVALID_VALUE", "Status chỉ nhận active hoặc locked.")]);
 
   // 3. Không tự khóa hoặc khóa super-admin cuối cùng
   if (body.status === "locked" && user.status !== "locked") 
@@ -178,9 +181,11 @@ router.get("/:userId/roles", requirePermission("users:read"), loadUser, (req, re
 
 // 2.7. PUT /users/:userId/roles/:roleId — idempotent
 router.put("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
-  const missing = missingPermissions(roles.flatMap((r) => r.permissions), req.permissions);
+  // 1. Chống leo thang
+  const missing = missingPermissions(req.role.permissions, req.permissions);
   if (missing.length)
     return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gán role '${req.role.code}' vì bạn không có quyền: ${missing.join(", ")}.`);
+  // 2. Gán vai trò, không tạo bản trùng
   await User.updateOne({ _id: req.target._id }, { $addToSet: { roles: req.role._id } }); // không tạo bản trùng
   res.status(204).end();
 });
