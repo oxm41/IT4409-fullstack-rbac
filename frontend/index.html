@@ -11,6 +11,7 @@
   <!-- Axios CDN -->
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <style>
+    /* TODO: Thêm CSS (mục 3.11) */
     /* TODO: Tái sử dụng CSS của Ex3 (container, table, modal, form, responsive <768px...) */
     .header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
     .muted { color: #666; font-size: 14px; }
@@ -33,6 +34,8 @@
 <body>
   <div id="root"></div>
   <script type="text/babel">
+    // TODO: api, components
+    // 3.3. Axios instance và interceptor
     const { useState, useEffect, useCallback, useRef } = React;
 
     const API_BASE = "http://localhost:3001/api/v1";
@@ -48,7 +51,8 @@
     // Request interceptor: tự gắn Bearer token cho MỌI request
     api.interceptors.request.use((config) => {
       const token = getToken();
-      if (token) config.headers.Authorization = `Bearer ${token}`;
+      if (token)
+        config.headers.Authorization = `Bearer ${token}`;
       return config;
     });
 
@@ -103,7 +107,8 @@
 
       // Còn token trong sessionStorage (F5 trang) -> thử lấy lại /me
       useEffect(() => {
-        if (!getToken()) return;
+        if (!getToken())
+          return;
         loadMe().catch(() => {}).finally(() => setChecking(false));
       }, [loadMe]);
 
@@ -116,7 +121,8 @@
 
       const logout = () => { setToken(null); setMe(null); };
 
-      if (checking) return <div className="container">Đang tải…</div>;
+      if (checking)
+        return <div className="container">Đang tải…</div>;
 
       const tabs = [
         can(me, "users:read") && { key: "users", label: "Người dùng" },
@@ -163,7 +169,8 @@
 
       const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!form.email.trim() || !form.password) return setError("Vui lòng nhập email và mật khẩu.");
+        if (!form.email.trim() || !form.password)
+          return setError("Vui lòng nhập email và mật khẩu.");
         setLoading(true);
         setError("");
         try {
@@ -207,19 +214,24 @@
 
       const handleError = useCallback((err) => {
         notify("error", err.message);
-        if (err.status === 403) reloadMe(); // quyền có thể vừa bị thay đổi -> đồng bộ giao diện
+        if (err.status === 403)
+          reloadMe(); // quyền có thể vừa bị thay đổi -> đồng bộ giao diện
       }, [notify, reloadMe]);
 
       const fetchUsers = useCallback(async () => {
         const params = { page, limit, sort: "-createdAt" };
-        if (search.trim().length >= 2) params.q = search.trim(); // backend yêu cầu >= 2 ký tự
-        if (status) params.status = status;
-        if (roleId) params.roleId = roleId;
+        if (search.trim().length >= 2)
+          params.q = search.trim(); // backend yêu cầu >= 2 ký tự
+        if (status)
+          params.status = status;
+        if (roleId)
+          params.roleId = roleId;
         try {
           const { data } = await api.get("/users", { params });
           setUsers(data.data);
           setMeta(data.meta);
-          if (page > data.meta.totalPages) setPage(data.meta.totalPages); // vd. xóa dòng cuối của trang cuối
+          if (page > data.meta.totalPages)
+            setPage(data.meta.totalPages); // vd. xóa dòng cuối của trang cuối
         } catch (err) {
           handleError(err);
         }
@@ -229,7 +241,8 @@
 
       // Danh sách role cho bộ lọc và modal
       useEffect(() => {
-        if (!can(me, "roles:read")) return;
+        if (!can(me, "roles:read"))
+          return;
         (async () => {
           try {
             const { data } = await api.get("/roles", { params: { limit: 100 } });
@@ -246,7 +259,8 @@
       };
 
       const deleteUser = async (user) => {
-        if (!window.confirm(`Bạn có chắc muốn xóa "${user.fullName}"?`)) return;
+        if (!window.confirm(`Bạn có chắc muốn xóa "${user.fullName}"?`))
+          return;
         // TODO: DELETE /users/:id (204, không có body), thông báo, fetchUsers()
       };
 
@@ -330,15 +344,18 @@
 
       const validate = () => {
         const e = {};
-        if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = "Email không hợp lệ";
-        if (form.fullName.trim().length < 2) e.fullName = "Họ tên phải có ít nhất 2 ký tự";
+        if (!/^\S+@\S+\.\S+$/.test(form.email.trim()))
+          e.email = "Email không hợp lệ";
+        if (form.fullName.trim().length < 2)
+          e.fullName = "Họ tên phải có ít nhất 2 ký tự";
         // TODO: phone (nếu có) dạng +84..., password (khi thêm mới) đủ mạnh
         setErrors(e);
         return Object.keys(e).length === 0;
       };
 
       const handleSubmit = async () => {
-        if (!validate()) return;
+        if (!validate())
+          return;
         const clean = { email: form.email.trim().toLowerCase(), fullName: form.fullName.trim(), phone: form.phone.trim() || null };
         try {
           if (isNew) {
@@ -346,17 +363,21 @@
           } else {
             // PATCH: chỉ gửi trường thay đổi
             const changed = Object.fromEntries(Object.entries(clean).filter(([k, v]) => v !== (user[k] ?? null)));
-            if (Object.keys(changed).length) await api.patch(`/users/${user.id}`, changed);
+            if (Object.keys(changed).length)
+              await api.patch(`/users/${user.id}`, changed);
           }
           notify("success", isNew ? "Tạo người dùng thành công." : "Cập nhật người dùng thành công.");
           onSaved();
         } catch (err) {
           // 400: lỗi theo từng trường; 409: email trùng
           const fieldErrors = {};
-          err.details.forEach((d) => { if (d.field) fieldErrors[d.field] = d.message; });
-          if (err.code === "EMAIL_ALREADY_EXISTS") fieldErrors.email = err.message;
+          err.details.forEach((d) => { if (d.field)
+            fieldErrors[d.field] = d.message; });
+          if (err.code === "EMAIL_ALREADY_EXISTS")
+            fieldErrors.email = err.message;
           setErrors(fieldErrors);
-          if (!Object.keys(fieldErrors).length) notify("error", err.message);
+          if (!Object.keys(fieldErrors).length)
+            notify("error", err.message);
         }
       };
 
@@ -383,7 +404,8 @@
           ...toAdd.map((id) => ({ id, action: "gán", run: () => api.put(`/users/${user.id}/roles/${id}`) })),
           ...toRemove.map((id) => ({ id, action: "gỡ", run: () => api.delete(`/users/${user.id}/roles/${id}`) })),
         ];
-        if (!ops.length) return onClose();
+        if (!ops.length)
+          return onClose();
         setSaving(true);
         // Chạy song song, chờ TẤT CẢ kết thúc dù có thao tác thất bại
         const results = await Promise.allSettled(ops.map((op) => op.run()));
@@ -392,8 +414,10 @@
           .map((r, i) => ({ r, op: ops[i] }))
           .filter(({ r }) => r.status === "rejected")
           .map(({ r, op }) => `Không thể ${op.action} "${roles.find((x) => sameId(x.id, op.id))?.name}": ${r.reason.message}`);
-        if (failed.length) notify("error", failed.join(" "));
-        else notify("success", `Đã cập nhật vai trò cho ${user.fullName}.`);
+        if (failed.length)
+          notify("error", failed.join(" "));
+        else
+          notify("success", `Đã cập nhật vai trò cho ${user.fullName}.`);
         onSaved();
       };
 
