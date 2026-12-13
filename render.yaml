@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: it4409-fullstack-rbac
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ACCESS_TOKEN_TTL
+        value: "3600"
+      - key: CORS_ORIGINS
+        value: https://oxm41.github.io
