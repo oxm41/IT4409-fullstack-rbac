@@ -29,6 +29,52 @@
     .toast { position: fixed; right: 16px; bottom: 16px; padding: 12px 16px; border-radius: 6px; color: #fff; max-width: 360px; }
     .toast.success { background: #2e7d32; }
     .toast.error { background: #c62828; }
+
+    /* 3.11. Form, bảng và modal */
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #222; background: #fff; }
+    .container { max-width: 1100px; margin: 24px auto; padding: 16px; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 20px; }
+    label { display: block; margin-top: 8px; }
+    input, select, textarea, button { font: inherit; }
+    input:not([type="checkbox"]), select, textarea { padding: 8px; border: 1px solid #999; }
+    textarea { min-height: 80px; resize: vertical; }
+    button { min-height: 36px; margin-right: 4px; padding: 6px 12px; border: 1px solid #999; cursor: pointer; }
+    .login { width: 360px; max-width: 100%; margin: 32px auto; padding: 20px; border: 1px solid #ccc; }
+    .login input, .modal-content input:not([type="checkbox"]), .modal-content textarea { width: 100%; }
+    .error { margin: 4px 0; font-size: 14px; color: #b00020; }
+    .toolbar input { flex: 1; min-width: 180px; }
+    .table-scroll { max-width: 100%; overflow-x: auto; }
+    table { width: 100%; min-width: 700px; border-collapse: collapse; margin-bottom: 16px; }
+    th, td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid #ccc; }
+    td:last-child { min-width: 200px; }
+    td button { margin-bottom: 4px; }
+    .pagination { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pagination label { display: flex; align-items: center; gap: 6px; margin: 0; }
+    .modal-overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .3); }
+    .modal-content { width: 460px; max-width: 100%; max-height: calc(100vh - 32px); overflow-y: auto; padding: 20px; border: 1px solid #999; background: #fff; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    fieldset { margin-top: 12px; padding: 10px; border: 1px solid #aaa; }
+    .check input { margin-top: 5px; }
+    .check span, dd { overflow-wrap: anywhere; }
+    dt { margin-top: 8px; font-weight: bold; }
+    dd { margin-left: 0; }
+    .toast { z-index: 200; max-width: min(360px, calc(100vw - 32px)); }
+
+    /* 3.11. Responsive dưới 768px */
+    @media (max-width: 767px) {
+      body { font-size: 14px; }
+      .container { margin: 0; padding: 12px; }
+      h1 { font-size: 20px; }
+      button { min-width: 44px; min-height: 44px; }
+      .tabs { flex-wrap: wrap; }
+      .toolbar input, .toolbar select { width: 100%; min-width: 0; flex-basis: 100%; }
+      table { font-size: 13px; }
+      .modal-overlay { padding: 0; }
+      .modal-content { width: 95%; max-width: 95%; max-height: 95vh; padding: 16px; }
+      .check { min-height: 44px; align-items: center; }
+    }
   </style>
 </head>
 <body>
@@ -109,8 +155,18 @@
       useEffect(() => {
         if (!getToken())
           return;
-        loadMe().catch(() => {}).finally(() => setChecking(false));
-      }, [loadMe]);
+        // 3.12. Lấy lại phiên bằng async/await và xử lý lỗi
+        (async () => {
+          try {
+            await loadMe();
+          } catch (err) {
+            if (err.status !== 401)
+              notify("error", err.message);
+          } finally {
+            setChecking(false);
+          }
+        })();
+      }, [loadMe, notify]);
 
       // Interceptor báo 401 -> về màn hình đăng nhập
       useEffect(() => {
@@ -187,10 +243,10 @@
       return (
         <form className="login" onSubmit={handleSubmit}>
           <h1>Đăng nhập</h1>
-          <label>Email</label>
-          <input name="email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          <label>Mật khẩu</label>
-          <input name="password" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <label htmlFor="login-email">Email</label>
+          <input id="login-email" name="email" type="email" autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <label htmlFor="login-password">Mật khẩu</label>
+          <input id="login-password" name="password" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
           {error && <p className="error">{error}</p>}
           <div className="modal-actions">
             <button className="primary" type="submit" disabled={loading}>{loading ? "Đang đăng nhập…" : "Đăng nhập"}</button>
@@ -360,35 +416,37 @@
     // 3.7. Component UserTable & Pagination
     function UserTable({ users, me, offset, onEdit, onAssign, onToggleLock, onDelete }) {
       return (
-        <table>
-          <thead>
-            <tr><th>STT</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr>
-          </thead>
-          <tbody>
-            {users.length === 0 ? (
-              <tr><td colSpan="6" style={{ textAlign: "center" }}>Không có dữ liệu</td></tr>
-            ) : users.map((u, i) => {
-              const isSelf = sameId(u.id, me.id);
-              return (
-                <tr key={u.id}>
-                  <td>{offset + i + 1}</td>
-                  <td>{u.fullName}{isSelf && " (bạn)"}</td>
-                  <td>{u.email}</td>
-                  <td>{u.roles.map((r) => <span key={r.id} className="badge">{r.name}</span>)}</td>
-                  <td><span className={`badge ${u.status}`}>{u.status === "locked" ? "Đã khóa" : "Hoạt động"}</span></td>
-                  <td>
-                    {can(me, "users:update") && <button onClick={() => onEdit(u)}>Sửa</button>}
-                    {can(me, "roles:assign") && can(me, "roles:read") && <button onClick={() => onAssign(u)}>Vai trò</button>}
-                    {can(me, "users:update") && (
-                      <button disabled={isSelf} onClick={() => onToggleLock(u)}>{u.status === "locked" ? "Mở khóa" : "Khóa"}</button>
-                    )}
-                    {can(me, "users:delete") && <button className="danger" disabled={isSelf} onClick={() => onDelete(u)}>Xóa</button>}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr><th>STT</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr>
+            </thead>
+            <tbody>
+              {users.length === 0 ? (
+                <tr><td colSpan="6" style={{ textAlign: "center" }}>Không có dữ liệu</td></tr>
+              ) : users.map((u, i) => {
+                const isSelf = sameId(u.id, me.id);
+                return (
+                  <tr key={u.id}>
+                    <td>{offset + i + 1}</td>
+                    <td>{u.fullName}{isSelf && " (bạn)"}</td>
+                    <td>{u.email}</td>
+                    <td>{u.roles.map((r) => <span key={r.id} className="badge">{r.name}</span>)}</td>
+                    <td><span className={`badge ${u.status}`}>{u.status === "locked" ? "Đã khóa" : "Hoạt động"}</span></td>
+                    <td>
+                      {can(me, "users:update") && <button onClick={() => onEdit(u)}>Sửa</button>}
+                      {can(me, "roles:assign") && can(me, "roles:read") && <button onClick={() => onAssign(u)}>Vai trò</button>}
+                      {can(me, "users:update") && (
+                        <button disabled={isSelf} onClick={() => onToggleLock(u)}>{u.status === "locked" ? "Mở khóa" : "Khóa"}</button>
+                      )}
+                      {can(me, "users:delete") && <button className="danger" disabled={isSelf} onClick={() => onDelete(u)}>Xóa</button>}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       );
     }
 
