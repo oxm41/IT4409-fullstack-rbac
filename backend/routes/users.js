@@ -39,6 +39,12 @@ router.get("/", requirePermission("users:read"), async (req, res) => {
   const sort = parseSort(q.sort || "-createdAt", ["fullName", "email", "createdAt", "lastLoginAt"], details);
   if (q.status && !["active", "locked"].includes(q.status)) details.push(detail("status", "INVALID_VALUE", "status phải là active hoặc locked."));
   // TODO: kiểm tra roleId (ObjectId hợp lệ) và q (tối thiểu 2 ký tự)
+  if (q.roleId !== undefined && (typeof q.roleId !== "string" || !isObjectId(q.roleId))) 
+    details.push(detail("roleId", "INVALID_VALUE", "roleId phải là ObjectId hợp lệ."));
+
+  if (q.q !== undefined && (typeof q.q !== "string" || q.q.trim().length < 2))
+    details.push(detail("q", "INVALID_VALUE", "Từ khóa phải có ít nhất 2 ký tự."));
+
   if (details.length) return fail(res, 400, "INVALID_QUERY_PARAMETER", "Tham số truy vấn không hợp lệ.", details);
 
   const filter = { status: q.status || { $ne: "deleted" } };
@@ -65,6 +71,9 @@ router.post("/", requirePermission("users:create"), async (req, res) => {
   if (!body.password) details.push(detail("password", "REQUIRED", "Mật khẩu không được để trống."));
   else if (!PASSWORD_RE.test(body.password)) details.push(detail("password", "WEAK_PASSWORD", "Mật khẩu tối thiểu 8 ký tự, có chữ hoa, chữ số và ký tự đặc biệt."));
   // TODO: roleIds (nếu có) phải là mảng ObjectId hợp lệ
+  if (body.roleIds !== undefined && (!Array.isArray(body.roleIds) || !body.roleIds.every((id) => typeof id === "string" && isObjectId(id))))
+    details.push(detail("roleIds", "INVALID_VALUE", "roleIds phải là mảng ObjectId hợp lệ."));
+
   if (details.length) return fail(res, 400, "VALIDATION_ERROR", "Dữ liệu đầu vào không hợp lệ.", details);
 
   // 2. Vai trò: có roleIds -> cần roles:assign, mọi role phải tồn tại, không vượt quyền người gọi
@@ -166,7 +175,7 @@ router.get("/:userId/roles", requirePermission("users:read"), loadUser, (req, re
 
 // 2.7. PUT /users/:userId/roles/:roleId — idempotent
 router.put("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
-  const missing = missingPermissions(req.role.permissions, req.permissions);
+  const missing = missingPermissions(roles.flatMap((r) => r.permissions), req.permissions);
   if (missing.length)
     return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gán role '${req.role.code}' vì bạn không có quyền: ${missing.join(", ")}.`);
   await User.updateOne({ _id: req.target._id }, { $addToSet: { roles: req.role._id } }); // không tạo bản trùng
@@ -176,7 +185,15 @@ router.put("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser
 // DELETE /users/:userId/roles/:roleId
 router.delete("/:userId/roles/:roleId", requirePermission("roles:assign"), loadUser, loadRole, async (req, res) => {
   // TODO: chặn tự gỡ (403), chống leo thang (403), gỡ super-admin khỏi super-admin cuối cùng (409), dùng $pull, trả 204
-  return fail(res, 501, "NOT_IMPLEMENTED", "TODO: DELETE /users/:userId/roles/:roleId chưa được cài đặt.");
+  // 2.7
+  // 1. Chặn tự gỡ
+  if (String(req.target._id) === String(req.user._id) && String(req.role._id) === String(req.user.roles.find(r => r.code === "super-admin")?._id))
+    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Không thể tự gỡ role super-admin khỏi chính mình.");
+  
+  // 2. Chống leo thang
+  const missing = missingPermissions(req.role.permissions, req.permissions);
+  if (missing.length)
+    return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gỡ role '${req.role.code}' vì bạn không có quyền: ${missing.join(", ")}.`);
 });
 
 module.exports = router;
