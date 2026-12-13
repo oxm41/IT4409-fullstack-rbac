@@ -22,7 +22,13 @@ async function loadUser(req, res, next) {
 
 // TODO: loadRole tương tự loadUser, trả 404 ROLE_NOT_FOUND
 async function loadRole(req, res, next) {
-  return fail(res, 501, "NOT_IMPLEMENTED", "TODO: loadRole chưa được cài đặt.");
+  const { roleId } = req.params;
+  const role = isObjectId(roleId)
+    ? await Role.findById(roleId)
+    : null;
+  if (!role) return fail(res, 404, "ROLE_NOT_FOUND", "Không tìm thấy vai trò.");
+  req.role = role;
+  next();
 }
 
 // 2.3. GET /users
@@ -95,17 +101,61 @@ router.get("/:userId", requirePermission("users:read"), loadUser, (req, res) => 
 // 2.5. PATCH /users/:userId
 router.patch("/:userId", requirePermission("users:update"), loadUser, async (req, res) => {
   // TODO: tự viết theo mục 2.5
+  const body = req.body || {};
+  const user = req.target;
+  // 1. Allow-list fullName, phone, email, status
+  const invalidFields = notAllowedFields(body, ["fullName", "phone", "email", "status"]);
+  if (invalidFields.length)
+    return fail(res, 400, "FIELD_NOT_ALLOWED", "Có trường không được phép", invalidFields)
+
+  // 2. status chỉ nhận active | locked
+  if ("status" in body && !["active", "locked"].includes(body.status))
+    return fail(res, 400, "STATUS_INVALID", "Status khÔng hợp lệ, chỉ nhận active hoặc locked.", [detail("status", "INVALID_VALUE", "Status chỉ nhận active hoặc locked.")]);
+
+  // 3. Không tự khóa hoặc khóa super-admin cuối cùng
+  if (body.status === "locked" && user.status !== "locked") 
+  {
+    if (String(user._id) === String(req.user._id))
+      return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Không thể tự khóa chính mình.");
+    if (await isLastSuperAdmin(user))
+      return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể khóa super-admin cuối cùng.");
+  }
+
+  // 4. Đổi email trùng
+  if ("email" in body)
+  {
+    body.email = String(body.email).trim().toLowerCase();
+    const duplicate = await User.exists({
+      email: body.email,
+      _id: { $ne: user._id },
+    });
+    if (duplicate)
+      return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng.");
+  }
+
   // Gợi ý bước 5 — không ghi null cho trường thiếu:
-  // for (const k of ["fullName", "phone", "email", "status"]) if (k in body) user[k] = body[k];
-  // await user.save(); // save() chạy lại validator của schema
-  // res.json(userView(user));
-  return fail(res, 501, "NOT_IMPLEMENTED", "TODO: PATCH /users/:userId chưa được cài đặt.");
+  for (const k of ["fullName", "phone", "email", "status"]) if (k in body) user[k] = body[k];
+  await user.save(); // save() chạy lại validator của schema
+  res.json(userView(user));
 });
 
 // 2.6. DELETE /users/:userId (xóa mềm)
 router.delete("/:userId", requirePermission("users:delete"), loadUser, async (req, res) => {
   // TODO: chặn tự xóa (403), chặn xóa super-admin cuối cùng (409), đặt status = "deleted", save(), trả 204
-  return fail(res, 501, "NOT_IMPLEMENTED", "TODO: DELETE /users/:userId chưa được cài đặt.");
+  const user = req.target;
+  // 1. Chặn tự xóa
+  if (String(user._id) === String(req.user._id))
+    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Không thể tự xóa chính mình.");
+
+  // 2. Chặn xóa super-admin cuối cùng
+  if (user.status === "active" && await isLastSuperAdmin(user))
+    return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể xóa super-admin cuối cùng.");
+
+  // 3. Đặt status = "deleted" và save()
+  user.status = "deleted";
+  await user.save();
+
+  return res.status(204).end();
 });
 
 // GET /users/:userId/roles
