@@ -143,7 +143,9 @@ router.patch("/:userId", requirePermission("users:update"), loadUser, async (req
   }
 
   // Gợi ý bước 5 — không ghi null cho trường thiếu:
-  for (const k of ["fullName", "phone", "email", "status"]) if (k in body) user[k] = body[k];
+  for (const k of ["fullName", "phone", "email", "status"]) 
+    if (k in body) 
+      user[k] = body[k];
   await user.save(); // save() chạy lại validator của schema
   res.json(userView(user));
 });
