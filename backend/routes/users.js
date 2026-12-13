@@ -172,7 +172,8 @@ router.delete("/:userId", requirePermission("users:delete"), loadUser, async (re
 // GET /users/:userId/roles
 router.get("/:userId/roles", requirePermission("users:read"), loadUser, (req, res) => {
   // TODO: trả { data: req.target.roles.map(roleSummary), meta: { totalItems: ... } }
-  return fail(res, 501, "NOT_IMPLEMENTED", "TODO: GET /users/:userId/roles chưa được cài đặt.");
+  const data = req.target.roles.map(roleSummary);
+  res.json({ data, meta: { totalItems: data.length } });
 });
 
 // 2.7. PUT /users/:userId/roles/:roleId — idempotent
@@ -189,13 +190,22 @@ router.delete("/:userId/roles/:roleId", requirePermission("roles:assign"), loadU
   // TODO: chặn tự gỡ (403), chống leo thang (403), gỡ super-admin khỏi super-admin cuối cùng (409), dùng $pull, trả 204
   // 2.7
   // 1. Chặn tự gỡ
-  if (String(req.target._id) === String(req.user._id) && String(req.role._id) === String(req.user.roles.find(r => r.code === "super-admin")?._id))
-    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Không thể tự gỡ role super-admin khỏi chính mình.");
+  if (String(req.target._id) === String(req.user._id))
+    return fail(res, 403, "SELF_ACTION_FORBIDDEN", "Không thể tự gỡ vai trò của mình.");
   
   // 2. Chống leo thang
   const missing = missingPermissions(req.role.permissions, req.permissions);
   if (missing.length)
     return fail(res, 403, "PRIVILEGE_ESCALATION", `Không thể gỡ role '${req.role.code}' vì bạn không có quyền: ${missing.join(", ")}.`);
+
+  // 3. Gỡ super-admin khỏi super-admin cuối cùng
+  if (req.role.code === "super-admin" && req.target.status === "active" && await isLastSuperAdmin(req.target))
+    return fail(res, 409, "LAST_SUPER_ADMIN", "Không thể gỡ vai trò của super-admin cuối cùng.");
+
+  // 4. Dùng $pull để gỡ role khỏi mảng roles
+  await User.updateOne({ _id: req.target._id }, { $pull: { roles: req.role._id } });
+  
+  res.status(204).end();
 });
 
 module.exports = router;
