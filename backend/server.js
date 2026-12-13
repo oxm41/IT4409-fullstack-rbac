@@ -35,6 +35,11 @@ app.use((err, req, res, next) => {
   }
   if (err.code === 11000) {
     // TODO: xác định trường bị trùng từ err.keyPattern -> EMAIL_ALREADY_EXISTS / ROLE_CODE_EXISTS
+    if (err.keyPattern?.email) 
+      return fail(res, 409, "EMAIL_ALREADY_EXISTS", "Email đã tồn tại.");
+    if (err.keyPattern?.code)
+      return fail(res, 409, "ROLE_CODE_EXISTS", "Mã vai trò đã tồn tại.");
+
     return fail(res, 409, "CONFLICT", "Dữ liệu bị trùng.");
   }
   console.error(err); // chi tiết chỉ ghi log phía server
